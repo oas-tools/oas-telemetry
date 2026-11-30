@@ -6,10 +6,11 @@ import { Input } from "@/components/ui/input"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { Textarea } from "@/components/ui/textarea"
 import { RefreshCw, Search, Wand2 } from "lucide-react"
-import React, { useState, useEffect, useCallback } from "react"
+import React, { useState, useEffect, useMemo } from "react"
 import { toast } from "sonner"
 import CollapsibleCard from "../../components/CollapsibleCard"
 import { HTTP_METHODS, parseStatusCodes } from "@/lib/helpers/trace"
+import { openApiEndpointPatterns, spanEndpointOptions, spanEndpointQuery } from "@/lib/helpers/spanEndpoints"
 import { utilService } from "@/services/utilService"
 
 interface Props {
@@ -36,39 +37,26 @@ const SpansFiltersPanel: React.FC<Props> = ({
   const [statusInput, setStatusInput] = useState("")
   const [userInputQuery, setUserInputQuery] = useState("")
   const [expanded, setExpanded] = useState(false)
-  const [allEndpoints, setAllEndpoints] = useState<string[]>([])
-  const [loadingEndpoints, setLoadingEndpoints] = useState(false)
+  const [openApiPaths, setOpenApiPaths] = useState<string[]>([])
+  const [loadingEndpoints, setLoadingEndpoints] = useState(true)
 
-  // Sort and merge endpoints from spans and OpenAPI spec
-  const fetchAllEndpoints = useCallback(async () => {
-    setLoadingEndpoints(true)
-    try {
-      // Get endpoints from current spans
-      const spanEndpoints = new Set(uniqueEndpoints.filter(Boolean))
-
-      // Try to get endpoints from OpenAPI spec
-      try {
-        const spec = await utilService.getOpenApiSpec()
-        if (spec?.paths) {
-          const specEndpoints = Object.keys(spec.paths)
-          specEndpoints.forEach((ep) => spanEndpoints.add(ep))
-        }
-      } catch {
-        // Spec is optional, just use span endpoints
-      }
-
-      // Sort and convert to array
-      const sorted = Array.from(spanEndpoints).sort()
-      setAllEndpoints(sorted)
-    } finally {
-      setLoadingEndpoints(false)
-    }
-  }, [uniqueEndpoints])
-
-  // Fetch endpoints on mount and when span endpoints change
   useEffect(() => {
-    fetchAllEndpoints()
-  }, [fetchAllEndpoints])
+    let active = true
+    utilService.getOpenApiSpec().then((spec) => {
+      if (active) setOpenApiPaths(Object.keys(spec?.paths ?? {}))
+    }).catch(() => {
+      // The spec is optional. The observed paths still work as exact filters.
+    }).finally(() => {
+      if (active) setLoadingEndpoints(false)
+    })
+    return () => { active = false }
+  }, [])
+
+  const endpointPatterns = useMemo(() => openApiEndpointPatterns(openApiPaths), [openApiPaths])
+  const allEndpoints = useMemo(
+    () => spanEndpointOptions(uniqueEndpoints, endpointPatterns),
+    [uniqueEndpoints, endpointPatterns],
+  )
 
   const handleApply = () => {
     let query = {}
@@ -81,7 +69,7 @@ const SpansFiltersPanel: React.FC<Props> = ({
       }
     } else {
       if (endpointFilter.length > 0) {
-        query = { ...query, ["attributes.url.path"]: { $in: endpointFilter } }
+        query = spanEndpointQuery(endpointFilter, endpointPatterns)
       }
       if (methodFilter.length > 0) {
         query = { ...query, ["attributes.http.request.method"]: { $in: methodFilter } }

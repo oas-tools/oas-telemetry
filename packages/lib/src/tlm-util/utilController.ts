@@ -19,9 +19,9 @@ export const specLoader = (_req: Request, res: Response, oasTlmConfig: OasTlmCon
     if (oasTlmConfig.general.specFileName) {
         try {
             const data = readFileSync(oasTlmConfig.general.specFileName, { encoding: 'utf8', flag: 'r' });
-            const extension = path.extname(oasTlmConfig.general.specFileName);
+            const extension = path.extname(oasTlmConfig.general.specFileName).toLowerCase();
             let json = data;
-            if (extension == "yaml")
+            if (extension === ".yaml" || extension === ".yml")
                 json = JSON.stringify(load(data), null, 2);
             res.setHeader('Content-Type', 'application/json');
             res.send(json);
