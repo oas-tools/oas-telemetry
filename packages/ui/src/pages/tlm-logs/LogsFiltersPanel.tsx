@@ -12,7 +12,7 @@ import { RefreshCw, Search, Wand2 } from "lucide-react"
 import React, { useState } from "react"
 import { toast } from "sonner"
 import CollapsibleCard from "../../components/CollapsibleCard"
-import { severityOptions } from "./severityOptions"
+import { buildSeverityQuery, severityOptions } from "./severityOptions"
 
 interface Props {
   uniqueServices: string[]
@@ -52,7 +52,7 @@ const LogsFiltersCard: React.FC<Props> = ({
         return
       }
     } else {
-      if (severityFilter.length > 0) query = { ...query, severityText: { $in: severityFilter } }
+      if (severityFilter.length > 0) query = { ...query, ...buildSeverityQuery(severityFilter) }
       if (serviceFilter.length > 0) {
         query = { ...query, ["resource.attributes.service.name"]: { $in: serviceFilter } }
       }

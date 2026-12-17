@@ -162,6 +162,13 @@ app.use(oasTelemetry(customTelemetryConfig));
 
 **Note:** To disable the module, set the environment variable `OASTLM_BOOT_MODULE_DISABLED` to `'true'`.
 
+## Captured Logs
+
+Logs written with `console.*` and with [winston](https://github.com/winstonjs/winston) v3 loggers are captured automatically, and logs written while handling a request are linked to its trace. Two things to keep in mind with winston:
+
+- The oas-telemetry import must run **before** winston is first imported, otherwise its loggers are not instrumented.
+- The logger's own `level` still applies: with `level: 'info'`, `http`, `verbose` and `debug` logs are not captured.
+
 ## Telemetry UI
 
 You can access the telemetry UI at the endpoint `/oas-telemetry` (or at a custom path if you set the `OASTLM_BOOT_BASE_URL` environment variable). This UI provides a user-friendly interface to interact with the telemetry data collected by the middleware.
