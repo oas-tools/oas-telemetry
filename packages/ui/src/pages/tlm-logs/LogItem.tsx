@@ -3,7 +3,7 @@ import { Button } from "@/components/ui/button"
 import { TraceLinkIcon } from "./TraceLinkIcon"
 import { Badge } from "@/components/ui/badge"
 import { Code2 } from "lucide-react"
-import { severityOptions } from "./severityOptions"
+import { getSeverityOption } from "./severityOptions"
 import { toast } from "sonner"
 
 // Accept all possible log fields
@@ -12,6 +12,7 @@ export interface LogEntry {
   timestamp: number
   body: string
   severityText?: string
+  severityNumber?: number
   severity?: string
   traceId?: string
   resource?: { attributes?: { service?: { name?: string } } }
@@ -24,10 +25,6 @@ interface LogItemProps {
     // trace's own view (e.g. embedded in the traces page) - only useful on the standalone
     // Logs page. Defaults to true so existing usages (the Logs page) are unaffected.
     showTraceLink?: boolean
-}
-
-function getSeverityOption(severity?: string) {
-    return severityOptions.find((opt) => opt.value === severity) || severityOptions[0]
 }
 
 function formatTimestamp(ts: number | string) {
@@ -47,7 +44,7 @@ function copyToClipboard(text: string) {
 
 const LogItem: React.FC<LogItemProps> = ({ log, showTraceLink = true }) => {
     const [showDetails, setShowDetails] = useState(false)
-    const severityOpt = getSeverityOption(log.severityText || log.severity)
+    const severityOpt = getSeverityOption(log.severityNumber, log.severityText || log.severity)
     const SeverityIcon = severityOpt.icon
     const serviceName = log.resource?.attributes?.service?.name || "unknown-service"
 
