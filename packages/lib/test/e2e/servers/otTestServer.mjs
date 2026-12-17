@@ -4,6 +4,7 @@ import { metrics, trace } from '@opentelemetry/api';
 import { logs } from '@opentelemetry/api-logs';
 import express from 'express';
 import dotenv from 'dotenv';
+import winston from 'winston';
 if (process.env.NODE_ENV !== 'test') {
     dotenv.config();
 }
@@ -70,6 +71,12 @@ const spec = {
     }
 }
 
+// Created before oasTelemetry() is called, as happens when an app keeps its logger in its own module
+const winstonLogger = winston.createLogger({
+    level: 'info',
+    transports: [new winston.transports.Console()],
+});
+
 let specValue = JSON.stringify(spec);
 if (process.env.OASTLM_TEST_INVALID_SPEC) {
     specValue = ": : :";
@@ -112,6 +119,12 @@ app.get('/custom-log', (req, res) => {
         attributes: { endpoint: '/custom-log' }
     });
     res.json({ message: 'Custom log emitted' });
+});
+
+app.get('/winston-log', (req, res) => {
+    const { level = 'info', message = 'This is a winston log message' } = req.query;
+    winstonLogger.log(level, message);
+    res.json({ message: 'Winston log emitted' });
 });
 
 app.get('/custom-trace-log', (req, res) => {
