@@ -2,6 +2,7 @@ import { describe, expect, it, beforeAll, afterAll, beforeEach } from "vitest";
 import axios from "axios";
 import { E2ETestConfig } from "../index.test";
 import { startServer } from "../utils/serverStarter";
+import { retry } from "../utils/retry";
 import { ChildProcess } from "child_process";
 
 type Log = { id?: string; body?: string };
@@ -20,6 +21,7 @@ export function defineLogsApiTests(config: E2ETestConfig) {
     const findLogsUrl = `${logsUrl}/exporters/in-memory-exporter/data/find`;
     const logsRetentionTimeUrl = `${logsUrl}/exporters/in-memory-exporter/retention-time`;
     const logsDataUrl = `${logsUrl}/exporters/in-memory-exporter/data`;
+    const winstonLogUrl = `${baseUrl}/winston-log`;
 
     describe(`Logs API Tests - ${label}`, () => {
         let serverProcess: ChildProcess | undefined;
@@ -110,6 +112,52 @@ export function defineLogsApiTests(config: E2ETestConfig) {
             expect(logsResponse.status).toBe(200);
             expect(Array.isArray(logsResponse.data.logs)).toBe(true);
             expect(logsResponse.data.logs.some((log: any) => log.body === sampleLog)).toBe(false);
+        });
+
+        it('[e2e][Logs:Winston][+] should store each winston log once, correlated with its request', async () => {
+            const message = "WinstonLogShouldBeStored";
+            const response = await axios.get(winstonLogUrl, { params: { message } }).catch((err) => err.response);
+            expect(response.status).toBe(200);
+
+            const logs = await retry(async () => {
+                const logsResponse = await axios.post(findLogsUrl, { query: { body: message } });
+                expect(logsResponse.data.logs.length).toBeGreaterThan(0);
+                return logsResponse.data.logs;
+            });
+            expect(logs.length).toBe(1);
+            expect(logs[0].severityNumber).toBe(9); // INFO
+            expect(logs[0].traceId).toMatch(/^[0-9a-f]{32}$/);
+        });
+
+        it('[e2e][Logs:Winston][+] should find winston logs by severity number range', async () => {
+            const message = "WinstonWarningShouldBeFoundBySeverity";
+            await axios.get(winstonLogUrl, { params: { level: 'warn', message } });
+            await axios.get(winstonLogUrl, { params: { level: 'info', message } });
+
+            // Same query the UI sends when filtering by WARN
+            const logs = await retry(async () => {
+                const logsResponse = await axios.post(findLogsUrl, {
+                    query: { body: message, $or: [{ severityNumber: { $gte: 13, $lte: 16 } }] }
+                });
+                expect(logsResponse.data.logs.length).toBeGreaterThan(0);
+                return logsResponse.data.logs;
+            });
+            expect(logs.length).toBe(1);
+            expect(logs[0].severityNumber).toBe(13); // WARN
+        });
+
+        it('[e2e][Logs:Winston][-] should not store winston logs below the logger level', async () => {
+            const message = "WinstonDebugShouldNotBeStored";
+            await axios.get(winstonLogUrl, { params: { level: 'debug', message } });
+            const marker = "WinstonMarkerAfterDebug";
+            await axios.get(winstonLogUrl, { params: { message: marker } });
+
+            await retry(async () => {
+                const markerResponse = await axios.post(findLogsUrl, { query: { body: marker } });
+                expect(markerResponse.data.logs.length).toBe(1);
+            });
+            const logsResponse = await axios.post(findLogsUrl, { query: { body: message } });
+            expect(logsResponse.data.logs.length).toBe(0);
         });
 
         it('[e2e][Logs:Reset][+] should reset logs', async () => {
